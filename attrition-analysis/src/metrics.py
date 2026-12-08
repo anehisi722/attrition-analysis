@@ -1,14 +1,26 @@
 import pandas as pd
 
+# The only attrition values the metrics treat as known. Anything else
+# (blank, typo) is left out so it cannot be miscounted as "stayed".
+KNOWN_ATTRITION = ["Yes", "No"]
+
+
+def known_attrition_only(df: pd.DataFrame) -> pd.DataFrame:
+    """Keep only employees whose attrition is recorded as "Yes" or "No"."""
+    return df[df["attrition"].isin(KNOWN_ATTRITION)]
+
 
 def attrition_rate(df: pd.DataFrame) -> float:
-    leavers = df[df["attrition"] == "Yes"]
-    return round((len(leavers) / len(df)) * 100, 2)
+    known = known_attrition_only(df)
+    if len(known) == 0:
+        return 0.0
+    leavers = known[known["attrition"] == "Yes"]
+    return round((len(leavers) / len(known)) * 100, 2)
 
 
 def attrition_by_department(df: pd.DataFrame) -> pd.DataFrame:
-    grouped = df.groupby("department").agg(
-        employees=("employee_id", "count"),
+    grouped = known_attrition_only(df).groupby("department").agg(
+        employees=("attrition", "size"),
         leavers=("attrition", lambda s: (s == "Yes").sum()),
     )
     grouped["attrition_rate"] = round((grouped["leavers"] / grouped["employees"]) * 100, 2)
@@ -16,8 +28,8 @@ def attrition_by_department(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def attrition_by_overtime(df: pd.DataFrame) -> pd.DataFrame:
-    grouped = df.groupby("overtime").agg(
-        employees=("employee_id", "count"),
+    grouped = known_attrition_only(df).groupby("overtime").agg(
+        employees=("attrition", "size"),
         leavers=("attrition", lambda s: (s == "Yes").sum()),
     )
     grouped["attrition_rate"] = round((grouped["leavers"] / grouped["employees"]) * 100, 2)
@@ -26,7 +38,8 @@ def attrition_by_overtime(df: pd.DataFrame) -> pd.DataFrame:
 
 def average_income_by_attrition(df: pd.DataFrame) -> pd.DataFrame:
     return (
-        df.groupby("attrition")["monthly_income"]
+        known_attrition_only(df)
+        .groupby("attrition")["monthly_income"]
         .mean()
         .round(2)
         .reset_index(name="avg_monthly_income")
@@ -35,8 +48,9 @@ def average_income_by_attrition(df: pd.DataFrame) -> pd.DataFrame:
 
 def satisfaction_summary(df: pd.DataFrame) -> pd.DataFrame:
     grouped = (
-        df.groupby("job_satisfaction")
-        .agg(employees=("employee_id", "count"), leavers=("attrition", lambda s: (s == "Yes").sum()))
+        known_attrition_only(df)
+        .groupby("job_satisfaction")
+        .agg(employees=("attrition", "size"), leavers=("attrition", lambda s: (s == "Yes").sum()))
         .reset_index()
     )
     # Attrition rate = share of employees at this satisfaction level who left.

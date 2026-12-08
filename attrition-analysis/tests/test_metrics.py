@@ -86,16 +86,11 @@ def test_attrition_rate_rounds_to_two_decimals():
     assert attrition_rate(df) == 33.33
 
 
-@pytest.mark.xfail(strict=True, reason="Known issue: empty data raises ZeroDivisionError")
 def test_attrition_rate_handles_empty_data():
     df = pd.DataFrame({"employee_id": [], "attrition": []})
     assert attrition_rate(df) == 0.0
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="Known issue: a blank attrition value is counted as 'stayed' and lowers the rate",
-)
 def test_attrition_rate_ignores_unknown_attrition_values():
     # 2 known leavers out of 4 known employees = 50%; the blank row should not count.
     df = pd.DataFrame(
@@ -112,6 +107,24 @@ def test_attrition_rate_ignores_unknown_attrition_values():
         }
     )
     assert attrition_rate(clean_employee_data(df)) == 50.0
+
+
+@pytest.mark.parametrize(
+    "breakdown",
+    [attrition_by_department, attrition_by_overtime, satisfaction_summary],
+)
+def test_breakdowns_leave_out_unknown_attrition(small_df, breakdown):
+    # One blank attrition value: that employee should not appear in any breakdown.
+    small_df.loc[0, "attrition"] = None
+    result = breakdown(small_df)
+    assert result["employees"].sum() == 7
+    assert result["leavers"].sum() == 3
+
+
+def test_average_income_leaves_out_unknown_attrition(small_df):
+    small_df.loc[0, "attrition"] = None
+    result = average_income_by_attrition(small_df)
+    assert sorted(result["attrition"]) == ["No", "Yes"]
 
 
 # ---------------------------------------------------------------------------
@@ -138,10 +151,6 @@ def test_attrition_by_department_sorted_highest_rate_first(small_df):
     assert list(result["department"]) == ["Sales", "HR", "Finance"]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="Known issue: headcount uses employee_id 'count', which skips blank IDs",
-)
 def test_attrition_by_department_counts_rows_with_missing_id(small_df):
     small_df["employee_id"] = small_df["employee_id"].astype("float")
     small_df.loc[0, "employee_id"] = None
